@@ -58,7 +58,6 @@ try {
   );
   const topic = (id) => page.locator(`[data-topic="${id}"]`).click();
   assert.equal(await page.locator("#classroom").isChecked(), false);
-  assert.equal(await page.locator("#classroom-notice").isVisible(), false);
   assert.equal(await page.locator("[data-topic]").count(), 6);
   assert.equal(await page.locator("#overview-charts .chart-card").count(), 4);
   await topic("support");
@@ -349,10 +348,8 @@ try {
       String(value),
     );
   await waitTotal(247);
-  assert.match(
-    await page.locator("#classroom-basis").innerText(),
-    /实收 32 份.*247 份/,
-  );
+  assert.equal(await page.locator("#classroom-notice").count(), 0);
+  assert.match(await page.locator("#stats").innerText(), /演示折算/);
   const downloadReal = page.waitForEvent("download");
   await page.locator("#export-json").click();
   assert.equal(
@@ -384,10 +381,10 @@ try {
   await page.locator("#route").selectOption("M");
   await page.locator("#filters button[type=submit]").click();
   await waitTotal(31);
-  assert.match(await page.locator("#classroom-note").innerText(), /4 → 31 份/);
-  await page.locator("#exit-classroom").click();
+  assert.equal(await page.locator("#classroom").isChecked(), true);
+  await page.locator("#classroom").uncheck();
   await waitTotal(4);
-  assert.equal(await page.locator("#classroom-notice").isVisible(), false);
+  assert.match(await page.locator("#stats").innerText(), /提交答卷/);
   await page.locator("#route").selectOption("");
   await page.locator("#filters button[type=submit]").click();
   await waitTotal(32);
@@ -402,8 +399,10 @@ try {
   const widths = [320, 390, 768, 1440];
   for (const demo of [true, false]) {
     if (!demo) {
-      await page.locator("#exit-classroom").click();
+      await page.locator("#more-filters > summary").click();
+      await page.locator("#classroom").uncheck();
       await waitTotal(32);
+      await page.locator("#more-filters > summary").click();
     }
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
@@ -476,7 +475,6 @@ try {
   await page.locator("#logout").click();
   await page.locator("#auth").waitFor({ state: "visible" });
   assert.equal(await page.locator("#classroom").isChecked(), false);
-  assert.equal(await page.locator("#classroom-basis").textContent(), "");
   assert.equal(await page.locator("#records tr").count(), 0);
   assert.equal(await page.locator("#cross-result").textContent(), "");
   assert.equal(await page.locator("#stats").innerText(), "");

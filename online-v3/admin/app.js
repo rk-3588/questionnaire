@@ -1,7 +1,6 @@
 import {
   projectComparison,
   projectSummary,
-  TARGET,
 } from "./projection.mjs?v=classroom-1";
 
 const $ = (id) => document.getElementById(id);
@@ -89,9 +88,6 @@ function showLogin() {
   classroomBase = 0;
   $("classroom").checked = false;
   $("classroom").disabled = true;
-  $("classroom-notice").hidden = true;
-  $("classroom-basis").textContent = "";
-  $("classroom-note").textContent = "";
   summaryData = null;
   loadSeq++;
   comparisonSeq++;
@@ -212,7 +208,6 @@ async function load(
   $("dashboard-error").textContent = "";
   $("refresh").disabled = true;
   $("classroom").disabled = true;
-  $("exit-classroom").disabled = true;
   $("refresh").textContent = "正在刷新…";
   $("filter-caption").textContent = "正在读取所选范围…";
   try {
@@ -255,7 +250,6 @@ async function load(
     if (seq === loadSeq) {
       $("classroom").checked = Boolean(classroomBase);
       $("classroom").disabled = !summaryData;
-      $("exit-classroom").disabled = false;
       $("refresh").disabled = false;
       $("refresh").textContent = "刷新数据 ↻";
     }
@@ -266,19 +260,6 @@ function renderStats() {
   const demo = Boolean(classroomBase);
   const projecting = demo && $("panel-records").hidden;
   const d = projecting ? summaryData : actual;
-  $("classroom-notice").hidden = !demo;
-  if (demo) {
-    $("classroom-basis").textContent = projecting
-      ? `课堂演示 · 实收 ${number(classroomBase)} 份 → 折算 ${TARGET} 份`
-      : "课堂演示 · 此页为实收记录";
-    const scope =
-      actual.total === classroomBase
-        ? ""
-        : `当前筛选 ${number(actual.total)} → ${number(summaryData.total)} 份。`;
-    $("classroom-note").textContent = projecting
-      ? scope + "人数取整，比例按实收样本计算。"
-      : "答卷、留言与导出均为原始数据。";
-  }
   for (const format of ["csv", "json"])
     $("export-" + format).textContent =
       `导出${demo ? "实收" : ""} ${format.toUpperCase()} ↓`;
@@ -1278,10 +1259,6 @@ $("classroom").addEventListener("change", (event) => {
   event.stopPropagation();
   void load(applied, page, event.target.checked);
 });
-$("exit-classroom").addEventListener(
-  "click",
-  () => void load(applied, page, false),
-);
 $("filters").addEventListener("change", () => {
   $("filter-caption").textContent =
     "筛选条件已更改，点击“应用筛选”后更新图表。";
