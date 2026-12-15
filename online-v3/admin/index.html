@@ -9,8 +9,8 @@
     <meta name="robots" content="noindex,nofollow" />
     <meta name="theme-color" content="#faf4e8" />
     <title>心动之间 · 问卷统计</title>
-    <link rel="stylesheet" href="/styles.css?v=theme-overview-1" />
-    <script type="module" src="/app.js?v=theme-overview-1"></script>
+    <link rel="stylesheet" href="/styles.css?v=survey-modules-1" />
+    <script type="module" src="/app.js?v=survey-modules-1"></script>
   </head>
   <body>
     <a class="skip-link" href="#content">跳到主要内容</a>
@@ -162,6 +162,15 @@
             逐题分析</button
           ><button
             role="tab"
+            id="tab-cross"
+            aria-controls="panel-cross"
+            aria-selected="false"
+            tabindex="-1"
+            data-tab="cross"
+          >
+            交叉分析</button
+          ><button
+            role="tab"
             id="tab-records"
             aria-controls="panel-records"
             aria-selected="false"
@@ -226,6 +235,26 @@
           </section>
         </section>
         <section
+          id="panel-cross"
+          role="tabpanel"
+          aria-labelledby="tab-cross"
+          hidden
+        >
+          <section class="panel comparison cross-panel">
+            <div class="section-heading">
+              <div>
+                <h2>交叉分析</h2>
+                <p class="muted">
+                  每行合计约为
+                  100%，按该行两题均有效的人数计算。小样本请结合人数解读。
+                </p>
+              </div>
+              <label>选择分析组合<select id="cross-select"></select></label>
+            </div>
+            <div id="cross-result" aria-live="polite"></div>
+          </section>
+        </section>
+        <section
           id="panel-records"
           role="tabpanel"
           aria-labelledby="tab-records"
@@ -267,6 +296,9 @@
         </section>
         <details class="reading-note panel">
           <summary>统计口径与阅读说明</summary>
+          <p>
+            交叉表和核心题完整性统计先排除按分支未展示任一题的答卷，再排除婚姻状况未明确而不在统计范围的答卷。其余答卷中，任一题没有有效选择的只计一次。核心题完整性不用于剔除整份答卷。
+          </p>
           <p>
             图表百分比以每题、每个情景的有效选择人数为分母，包含尚未确定、记不清、无需求等选项；不适用、难以代入、不愿回答、主动跳过、未答及未展示单独列出。多选题按选择该项的人数计算，百分比之和可以超过
             100%。

@@ -56,13 +56,45 @@ try {
   await page.waitForFunction(
     () => document.querySelector("#stats strong")?.textContent === "31",
   );
-  assert.equal(await page.locator("#overview-charts .theme-card").count(), 3);
-  assert.equal(await page.locator("#overview-charts .chart-card").count(), 0);
-  assert.equal(await page.locator("#overview-charts .theme-metric").count(), 9);
+  const topic = (id) => page.locator(`[data-topic="${id}"]`).click();
+  assert.equal(await page.locator("[data-topic]").count(), 6);
+  assert.equal(await page.locator("#overview-charts .chart-card").count(), 4);
+  await topic("support");
+  const scenario = page.locator('[data-question="R03"] select');
+  await scenario.selectOption("R03:male");
+  await page.locator('[data-question="R03"] .chart-head button').click();
+  assert.equal(await page.locator("#variant-select").inputValue(), "R03:male");
+  await page.locator("#tab-overview").click();
+  await topic("behavior");
+  await page.locator(".topic-title button").click();
+  assert.equal(await page.locator("#cross-select").inputValue(), "C01-A01");
+  assert.equal(await page.locator("#cross-select option").count(), 7);
+  assert.match(await page.locator("#cross-result").innerText(), /两题均有效/);
+  for (const pair of [
+    "D01-U01",
+    "D01-R01",
+    "D03-U01",
+    "C01-A01",
+    "U01-R01",
+    "F01-U01",
+    "F03-U01",
+  ]) {
+    await page.locator("#cross-select").selectOption(pair);
+    assert.match(await page.locator("#cross-result tbody").innerText(), /n =/);
+  }
+  await page.screenshot({
+    path: join(output, "cross-desktop.png"),
+    fullPage: true,
+  });
+  await page.locator("#tab-overview").click();
+  await topic("reality");
+  assert.equal(await page.locator("#overview-charts .theme-metric").count(), 3);
   assert.match(
     await page.locator("[data-theme=reality] .theme-summary").innerText(),
     /并列最多/,
   );
+  await topic("quality");
+  assert.equal(await page.locator(".status-list dt").count(), 7);
   assert.equal(await page.locator("#collection-period").inputValue(), "14");
   await page.locator("#collection-period").selectOption("7");
   assert.equal(await page.locator(".daily-trend .trend-day").count(), 7);
@@ -72,6 +104,7 @@ try {
   assert.equal(await page.locator("#question-select option").count(), 41);
   assert.equal(await page.locator("#records tr").count(), 25);
   assert.equal(await page.locator("#password").inputValue(), "");
+  await topic("intention");
   await page
     .locator("[data-theme=intention] .theme-metric[data-question=U01]")
     .click();
@@ -103,6 +136,7 @@ try {
   });
 
   // Trend dates obey the applied scope, including when form edits are pending.
+  await topic("quality");
   await page.locator("#more-filters").evaluate((element) => {
     element.open = true;
   });
@@ -162,6 +196,14 @@ try {
     () => document.querySelector("#stats strong")?.textContent === "4",
   );
   assert.equal(await page.locator("#records tr").count(), 4);
+  await page.locator("#tab-cross").click();
+  assert.equal(await page.locator("#cross-select").inputValue(), "F03-U01");
+  assert.match(
+    await page.locator("#cross-result").innerText(),
+    /暂无两题均有效/,
+  );
+  await page.locator("#tab-overview").click();
+  await topic("intention");
   assert.equal(
     await page
       .locator("[data-theme=intention] .theme-metric[data-question=U01] strong")
@@ -227,6 +269,7 @@ try {
   );
   await page.locator("#tab-overview").click();
   assert.equal(await page.locator("#empty-overview").isVisible(), true);
+  assert.equal(await page.locator("#cross-result table").count(), 0);
   assert.equal(await page.locator(".theme-card").count(), 0);
   await page.screenshot({ path: join(output, "empty-desktop.png") });
   await page.locator("#reset").click();
@@ -296,8 +339,26 @@ try {
   const widths = [320, 390, 768, 1440];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
-    for (const tab of ["overview", "analysis", "records"]) {
+    for (const tab of ["overview", "analysis", "cross", "records"]) {
       await page.locator("#tab-" + tab).click();
+      if (tab === "overview") {
+        for (const id of [
+          "profile",
+          "intention",
+          "behavior",
+          "reality",
+          "support",
+          "quality",
+        ]) {
+          await topic(id);
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth + 1,
+            ),
+            id + " overflows at " + width,
+          );
+        }
+      }
       const layout = await page.evaluate(() => ({
         viewport: innerWidth,
         page: document.documentElement.scrollWidth,
@@ -308,6 +369,11 @@ try {
       );
     }
     if (width === 390) {
+      await page.locator("#tab-cross").click();
+      await page.screenshot({
+        path: join(output, "cross-mobile.png"),
+        fullPage: true,
+      });
       await page.locator("#tab-overview").click();
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
@@ -330,6 +396,7 @@ try {
   await page.locator("#logout").click();
   await page.locator("#auth").waitFor({ state: "visible" });
   assert.equal(await page.locator("#records tr").count(), 0);
+  assert.equal(await page.locator("#cross-result").textContent(), "");
   assert.equal(await page.locator("#stats").innerText(), "");
   assert.equal(await page.locator("#next-question").isDisabled(), true);
   assert.equal(

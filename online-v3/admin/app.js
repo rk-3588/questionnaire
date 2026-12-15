@@ -89,6 +89,8 @@ function showLogin() {
   for (const id of [
     "stats",
     "overview-charts",
+    "cross-result",
+    "cross-select",
     "question-chart",
     "comparison-table",
     "records",
@@ -210,6 +212,7 @@ async function load(params = applied, targetPage = page) {
     $("updated-at").textContent = "更新于 " + dateTime(summary.generatedAt);
     renderStats();
     renderOverview();
+    renderCrossOptions();
     renderQuestionOptions();
     renderQuestion();
     renderRecords(list);
@@ -252,15 +255,15 @@ function renderStats() {
     }),
   );
 }
-function bar(label, count, value) {
-  const row = el("div", undefined, "bar-row"),
-    caption = el("div", undefined, "bar-label");
+function bar(label, count, value, unit = "人") {
+  const row = el("span", undefined, "bar-row"),
+    caption = el("span", undefined, "bar-label");
   caption.append(
     el("span", label),
-    el("span", `${number(count)} 人 · ${percent(value)}`, "bar-count"),
+    el("span", `${number(count)} ${unit} · ${percent(value)}`, "bar-count"),
   );
-  const track = el("div", undefined, "bar-track"),
-    fill = el("div", undefined, "bar-fill");
+  const track = el("span", undefined, "bar-track"),
+    fill = el("span", undefined, "bar-fill");
   track.setAttribute("aria-hidden", "true");
   fill.style.width = `${Math.max(0, Math.min(100, value || 0))}%`;
   track.append(fill);
@@ -315,9 +318,9 @@ function questionCard(q, variant = q.variants[0]) {
   if (notes.length) card.append(el("p", notes.join(""), "chart-footnote"));
   return card;
 }
-function openQuestion(id) {
+function openQuestion(id, variant) {
   $("question-select").value = id;
-  renderQuestion();
+  renderQuestion(false, variant);
   switchTab("analysis");
   $("question-select").focus();
 }
@@ -612,24 +615,351 @@ function collectionCard() {
   });
   return card;
 }
+const topics = [
+  {
+    id: "profile",
+    title: "样本画像",
+    ids: ["D01", "D02", "D03", "D04"],
+    pair: "D03-U01",
+  },
+  {
+    id: "intention",
+    title: "婚恋与生育意愿",
+    ids: ["C01", "U01", "U02", "R01"],
+    pair: "U01-R01",
+  },
+  {
+    id: "behavior",
+    title: "恋爱行为与关系状态",
+    ids: ["A01", "A03", "B01", "M01", "B03"],
+    pair: "C01-A01",
+  },
+  {
+    id: "reality",
+    title: "现实压力与婚恋决策",
+    ids: ["F01", "F02", "F03", "M07", "V01", "V02"],
+    pair: "F01-U01",
+  },
+  {
+    id: "support",
+    title: "婚恋价值观与支持需求",
+    ids: ["H01", "H02", "R02", "R03", "V04", "V05"],
+  },
+  { id: "quality", title: "回收与数据质量" },
+];
+let activeTopic = topics[0];
+const scenarios = new Map();
+const question = (id) => summaryData.questionStats.find((q) => q.id === id);
+const pairKey = (pair) => pair.x + "-" + pair.y;
+
+function overviewMetric(topic) {
+  const { total, quality, themes } = summaryData;
+  const share = (label, id, value) => {
+    const q = question(id);
+    const item = q.variants[0].counts.find((c) => c.value === value);
+    return [label, percent(item.percent), item.count, q.valid];
+  };
+  switch (topic.id) {
+    case "profile":
+      return ["当前样本", number(total) + " 份"];
+    case "intention":
+      return share("愿意未来结婚", "U01", "yes");
+    case "behavior":
+      return share("近三个月主动尝试恋爱", "A01", "yes");
+    case "reality":
+      return share("看重经济、居住与工作", "F02", "practical");
+    case "support": {
+      const item = themes.find((t) => t.id === "support").metrics[0];
+      return ["有支持需求", percent(item.percent), item.count, item.valid];
+    }
+    case "quality":
+      return [
+        "六题均有有效选择",
+        percent(quality.core.percent),
+        quality.core.valid,
+        quality.core.eligible,
+      ];
+  }
+}
+
+function topicQuestion(id) {
+  const q = question(id);
+  const container = el("div", undefined, "topic-question");
+  function draw() {
+    const v =
+      q.variants.find((v) => v.variant === scenarios.get(id)) || q.variants[0];
+    const card = questionCard(q, v);
+    const button = el("button", "逐题查看 ↗", "quiet");
+    button.addEventListener("click", () => openQuestion(id, v.variant));
+    card.querySelector(".chart-head").append(button);
+    if (q.hasVariants) {
+      const label = el("label", "题目情景");
+      const select = el("select");
+      for (const item of q.variants)
+        select.add(new Option(item.label, item.variant));
+      select.value = v.variant;
+      select.addEventListener("change", () => {
+        scenarios.set(id, select.value);
+        draw();
+        container.querySelector("select").focus({ preventScroll: true });
+      });
+      label.append(select);
+      card.querySelector(".chart-head").after(label);
+    }
+    container.replaceChildren(card);
+  }
+  draw();
+  return container;
+}
+
+function scopeNote(scope) {
+  return `按分支未展示 ${number(scope.notShown)} 份 · 婚姻状况未明确另列 ${number(scope.scopeExcluded)} 份 · 范围内至少一题无有效选择 ${number(scope.missing)} 份`;
+}
+
+function qualityCards(grid) {
+  const { core, peak, durations } = summaryData.quality;
+  const overview = el("article", undefined, "panel");
+  overview.append(
+    el("h3", "六道核心题的有效回答"),
+    el("strong", percent(core.percent), "record-count"),
+    el(
+      "p",
+      `${number(core.valid)} / ${number(core.eligible)} 份适用答卷在六题均有有效选择。各题仍按自己的有效人数统计。`,
+      "muted",
+    ),
+    el("p", scopeNote(core), "chart-states"),
+    el("h3", "单日回收最高占比"),
+    el(
+      "p",
+      `${peak.days.join("、")} ${peak.days.length > 1 ? "各" : ""}回收 ${number(peak.count)} 份，占当前筛选范围的 ${percent(peak.percent)}。最近一次提交于 ${dateTime(summaryData.latestAt)}（北京时间）。`,
+      "muted",
+    ),
+  );
+  const times = el("article", undefined, "panel");
+  times.append(
+    el("h3", "填写用时分布"),
+    el(
+      "p",
+      `中位数 ${duration(summaryData.medianSeconds)} · 有记录 ${number(summaryData.durationCount)} 份 · 未记录有效用时 ${number(summaryData.total - summaryData.durationCount)} 份`,
+      "muted",
+    ),
+  );
+  for (const item of durations)
+    times.append(bar(item.label, item.count, item.percent, "份"));
+  const stats = el("article", undefined, "panel chart-wide");
+  stats.append(
+    el("h3", "核心题逐题有效率"),
+    el(
+      "p",
+      "各题分母为该题统计范围内的可回答人数。点题目可查看选项和未纳入原因。",
+      "muted",
+    ),
+  );
+  for (const id of core.ids) {
+    const q = question(id);
+    const button = el("button", undefined, "theme-metric");
+    button.append(
+      bar(
+        q.title,
+        q.valid,
+        q.shown ? Math.round((q.valid / q.shown) * 1000) / 10 : null,
+      ),
+    );
+    button.append(
+      el(
+        "small",
+        `可回答 ${number(q.shown)} 人 · 按分支未展示 ${number(q.notShown)} 人 · 婚姻状况未明确另列 ${number(q.scopeExcluded)} 人 ↗`,
+      ),
+    );
+    button.addEventListener("click", () => openQuestion(id));
+    stats.append(button);
+  }
+  const missing = el("article", undefined, "panel chart-wide");
+  const choices = summaryData.questionStats.filter((q) => q.type !== "text");
+  missing.append(
+    el("h3", "选择题作答状态"),
+    el(
+      "p",
+      "下列数字按题次累计，同一人可出现多次。分支未展示与统计范围外的题次单列，开放留言不参与统计。",
+      "muted",
+    ),
+  );
+  const list = el("dl", undefined, "status-list");
+  for (const key of [...excluded, "notShown", "scopeExcluded"]) {
+    const count = choices.reduce(
+      (n, q) => n + (q.statuses[key] ?? q[key] ?? 0),
+      0,
+    );
+    const item = el("div");
+    item.append(
+      el(
+        "dt",
+        statusNames[key] ||
+          (key === "notShown" ? "按分支未展示" : "婚姻状况未明确另列"),
+      ),
+      el("dd", number(count) + " 次"),
+    );
+    list.append(item);
+  }
+  missing.append(list);
+  grid.append(overview, times, stats, missing);
+}
+
+function renderTopic() {
+  const topic = activeTopic;
+  for (const button of document.querySelectorAll("[data-topic]"))
+    button.setAttribute("aria-pressed", button.dataset.topic === topic.id);
+  const body = $("topic-body");
+  const header = el("div", undefined, "section-heading topic-title");
+  header.append(el("h2", topic.title));
+  if (topic.pair) {
+    const pair = summaryData.crosses.find((p) => pairKey(p) === topic.pair);
+    const jump = el("button", pair.title + " ↗", "secondary");
+    jump.addEventListener("click", () => {
+      $("cross-select").value = topic.pair;
+      renderCross();
+      switchTab("cross");
+      $("cross-select").focus();
+    });
+    header.append(jump);
+  }
+  const grid = el("div", undefined, "topic-grid");
+  body.replaceChildren(header, grid);
+  if (topic.id === "quality") {
+    qualityCards(grid);
+    body.append(collectionCard());
+    return;
+  }
+  const theme = summaryData.themes.find((t) => t.id === topic.id);
+  if (theme) grid.append(themeCard(theme, topics.indexOf(topic)));
+  if (topic.id === "behavior") {
+    const pair = summaryData.crosses.find((p) => pairKey(p) === topic.pair);
+    const group = pair.groups.find((g) => g.value === "yes");
+    const card = el("article", undefined, "panel behavior-card");
+    card.append(
+      el("h3", "想拥有稳定关系的人，近期有主动尝试吗？"),
+      el(
+        "p",
+        `仅看暂无已确认伴侣、想拥有稳定关系且回答了主动行为题的受访者。两题均有效且符合条件的有 ${number(group.valid)} 人。`,
+        "muted",
+      ),
+    );
+    pair.columns.forEach((c, i) =>
+      card.append(bar(c.label, group.counts[i].count, group.counts[i].percent)),
+    );
+    grid.append(card);
+  }
+  for (const id of topic.ids) grid.append(topicQuestion(id));
+}
+
 function renderOverview() {
   const charts = $("overview-charts");
   charts.replaceChildren();
   $("empty-overview").hidden = summaryData.total > 0;
   if (!summaryData.total) return;
-  const heading = el("div", undefined, "overview-heading");
-  heading.append(
-    el("h2", "主题摘要"),
+  const nav = el("div", undefined, "topic-nav");
+  nav.setAttribute("role", "group");
+  nav.setAttribute("aria-label", "统计主题");
+  topics.forEach((topic, i) => {
+    const button = el("button", undefined, "panel topic-button");
+    button.dataset.topic = topic.id;
+    button.setAttribute("aria-controls", "topic-body");
+    const [label, value, count, valid] = overviewMetric(topic);
+    const title = el("span", topic.title);
+    title.prepend(el("span", "0" + (i + 1), "theme-number"));
+    const metric = el("span");
+    const caption = el("span", label);
+    caption.append(
+      el(
+        "small",
+        valid === undefined
+          ? `已确认高校在读 ${number(summaryData.eligible)} 份`
+          : valid
+            ? `${number(count)} / ${number(valid)} ${topic.id === "quality" ? "份" : "人"}`
+            : "暂无适用的有效记录",
+      ),
+    );
+    metric.append(caption);
+    metric.append(el("strong", value));
+    button.append(title, metric);
+    button.addEventListener("click", () => {
+      activeTopic = topic;
+      renderTopic();
+      if ($("topic-body").getBoundingClientRect().top > innerHeight * 0.7)
+        $("topic-body").scrollIntoView({ block: "start" });
+    });
+    nav.append(button);
+  });
+  const body = el("section");
+  body.id = "topic-body";
+  charts.append(
+    nav,
     el(
       "p",
-      "从婚恋想法、现实考虑与支持需求中，提炼当前样本的主要选择。点击摘要可查看原题分布。",
-      "muted",
+      "各指标按适用范围内的有效回答计算。主动行为仅询问暂无已确认伴侣者。选择主题查看分布与人数。",
+      "muted topic-hint",
+    ),
+    body,
+  );
+  renderTopic();
+}
+
+function renderCrossOptions() {
+  const select = $("cross-select"),
+    previous = select.value;
+  select.replaceChildren(
+    ...summaryData.crosses.map((p) => new Option(p.title, pairKey(p))),
+  );
+  if (summaryData.crosses.some((p) => pairKey(p) === previous))
+    select.value = previous;
+  renderCross();
+}
+
+function renderCross() {
+  if (!summaryData) return;
+  const pair = summaryData.crosses.find(
+    (p) => pairKey(p) === $("cross-select").value,
+  );
+  const result = $("cross-result");
+  const axes = el("div", undefined, "cross-axes");
+  for (const [label, id] of [
+    ["行", pair.x],
+    ["列", pair.y],
+  ]) {
+    const button = el(
+      "button",
+      label + " · " + question(id).title + " ↗",
+      "quiet",
+    );
+    button.addEventListener("click", () => openQuestion(id));
+    axes.append(button);
+  }
+  const notes = [];
+  if ([pair.x, pair.y].includes("U01")) notes.push("仅限明确目前非已婚者。");
+  if (pair.y === "R01") notes.push("含已有子女者的再生育意愿。");
+  if (pair.y === "A01")
+    notes.push("仅限暂无已确认伴侣的分支，主动行为指过去三个月内的尝试。");
+  if (pair.x === "D03")
+    notes.push("保留原题分类，有伴侣者的过往恋爱经历未单独询问。");
+  if (pair.x === "F03")
+    notes.push("家庭期待为受访者感知的态度，不能据此判断影响程度。");
+  result.replaceChildren(
+    axes,
+    el(
+      "p",
+      `两题均有效 ${number(pair.valid)} 人 / 适用 ${number(pair.eligible)} 人。${notes.join("")}`,
+      "cross-total",
     ),
   );
-  const themes = el("div", undefined, "theme-grid");
-  for (const [index, theme] of summaryData.themes.entries())
-    themes.append(themeCard(theme, index));
-  charts.append(heading, themes, collectionCard());
+  if (pair.valid) {
+    const scroll = el("div", undefined, "table-scroll");
+    scroll.tabIndex = 0;
+    scroll.setAttribute("role", "region");
+    scroll.setAttribute("aria-label", pair.title);
+    scroll.append(distributionTable(pair, "行分组 / 有效人数"));
+    result.append(scroll);
+  } else result.append(el("p", "当前范围暂无两题均有效的答卷。", "no-values"));
+  result.append(el("p", scopeNote(pair), "chart-states"));
 }
 function renderQuestionOptions() {
   const previous = $("question-select").value,
@@ -654,7 +984,7 @@ function renderQuestionOptions() {
     ? previous
     : "U01";
 }
-function renderQuestion(keepVariant = false) {
+function renderQuestion(keepVariant = false, requestedVariant = "") {
   if (!summaryData) return;
   const select = $("question-select");
   const q = summaryData.questionStats.find((q) => q.id === select.value);
@@ -665,7 +995,7 @@ function renderQuestion(keepVariant = false) {
   $("next-question").title = $("next-question").disabled
     ? "已是最后一题"
     : `下一题：${select.options[select.selectedIndex + 1].textContent}`;
-  const previous = keepVariant ? $("variant-select").value : "";
+  const previous = keepVariant ? $("variant-select").value : requestedVariant;
   $("variant-select").replaceChildren(
     ...q.variants.map((variant) => {
       const option = el("option", variant.label);
@@ -681,6 +1011,35 @@ function renderQuestion(keepVariant = false) {
     q.variants[0];
   $("question-chart").replaceChildren(questionCard(q, variant));
   void renderComparison(q);
+}
+function distributionTable(data, heading) {
+  const table = document.createElement("table"),
+    head = document.createElement("thead"),
+    headRow = document.createElement("tr");
+  for (const label of [heading, ...data.columns.map((c) => c.label)]) {
+    const th = el("th", label);
+    th.scope = "col";
+    headRow.append(th);
+  }
+  head.append(headRow);
+  table.append(head);
+  const body = document.createElement("tbody");
+  for (const group of data.groups) {
+    const row = document.createElement("tr"),
+      label = el("th", group.label);
+    label.scope = "row";
+    label.append(el("small", `n = ${number(group.valid)}`));
+    row.append(label);
+    for (const count of group.counts) {
+      const cell = el("td", percent(count.percent));
+      cell.append(el("small", `${number(count.count)} 人`));
+      row.append(cell);
+    }
+    body.append(row);
+  }
+  table.append(body);
+
+  return table;
 }
 async function renderComparison(q) {
   const seq = ++comparisonSeq;
@@ -700,35 +1059,9 @@ async function renderComparison(q) {
   try {
     const data = await api("/api/admin/comparison?" + params);
     if (seq !== comparisonSeq || !authenticated) return;
-    const table = document.createElement("table"),
-      head = document.createElement("thead"),
-      headRow = document.createElement("tr");
-    for (const label of [
-      "群体 / 有效选择人数",
-      ...data.columns.map((c) => c.label),
-    ]) {
-      const th = el("th", label);
-      th.scope = "col";
-      headRow.append(th);
-    }
-    head.append(headRow);
-    table.append(head);
-    const body = document.createElement("tbody");
-    for (const group of data.groups) {
-      const row = document.createElement("tr"),
-        label = el("th", group.label);
-      label.scope = "row";
-      label.append(el("small", `n = ${number(group.valid)}`));
-      row.append(label);
-      for (const count of group.counts) {
-        const cell = el("td", percent(count.percent));
-        cell.append(el("small", `${number(count.count)} 人`));
-        row.append(cell);
-      }
-      body.append(row);
-    }
-    table.append(body);
-    $("comparison-table").replaceChildren(table);
+    $("comparison-table").replaceChildren(
+      distributionTable(data, "群体 / 有效选择人数"),
+    );
     $("comparison-note").textContent =
       "每组按本题有效选择人数计算；无有效选择时显示“—”。" +
       (q.type === "multi" ? "多选比例之和可超过 100%。" : "") +
@@ -869,6 +1202,7 @@ $("prev").addEventListener("click", () => {
 $("next").addEventListener("click", () => {
   if (page < pages) void load(applied, page + 1);
 });
+$("cross-select").addEventListener("change", renderCross);
 $("question-select").addEventListener("change", () => renderQuestion());
 $("next-question").addEventListener("click", () => {
   if (!summaryData || $("next-question").disabled) return;

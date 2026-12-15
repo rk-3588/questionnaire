@@ -1,5 +1,6 @@
 import {
   QUESTIONS,
+  PRIMARY_CORE,
   resolveQuestion,
   SECTION_LABELS,
 } from "../public/survey-core.mjs";
@@ -140,6 +141,25 @@ function newBucket(q) {
   };
 }
 
+// The same eligibility and option rules apply to distributions and paired answers.
+function scopedResponse(row, id) {
+  const response = row.responses?.find((item) => item.id === id);
+  if (
+    !response ||
+    ["not_shown", "routed_not_applicable"].includes(response.status)
+  )
+    return { excluded: "notShown" };
+  if (NON_MARRIED.has(id) && !knownNonMarried(row))
+    return { excluded: "scopeExcluded" };
+  return { response };
+}
+
+function selectedValues(response, options) {
+  if (EXCLUDED.has(response.status) || !response.values?.length) return null;
+  const selected = new Set(response.values);
+  return options.some((option) => selected.has(option.value)) ? selected : null;
+}
+
 export function questionSummary(rows, id) {
   const base = QUESTIONS[id];
   if (!base) throw invalidFilter();
@@ -149,15 +169,12 @@ export function questionSummary(rows, id) {
     scopeExcluded = 0,
     textCount = 0;
   for (const row of rows) {
-    const response = row.responses?.find((item) => item.id === id);
-    if (
-      !response ||
-      ["not_shown", "routed_not_applicable"].includes(response.status)
-    ) {
+    const { response, excluded } = scopedResponse(row, id);
+    if (excluded === "notShown") {
       notShown++;
       continue;
     }
-    if (NON_MARRIED.has(id) && !knownNonMarried(row)) {
+    if (excluded === "scopeExcluded") {
       scopeExcluded++;
       continue;
     }
@@ -176,9 +193,8 @@ export function questionSummary(rows, id) {
       }
       continue;
     }
-    if (EXCLUDED.has(response.status) || !response.values?.length) continue;
-    const selected = new Set(response.values);
-    if (!bucket.counts.some((option) => selected.has(option.value))) continue;
+    const selected = selectedValues(response, bucket.counts);
+    if (!selected) continue;
     bucket.valid++;
     for (const option of bucket.counts)
       if (selected.has(option.value)) option.count++;
@@ -321,6 +337,107 @@ export function buildCollection(rows, filters = {}, now = new Date()) {
   return { start, end, openingTotal, totalThroughEnd: cumulative, days };
 }
 
+const PAIRS = [
+  ["D01", "U01", "性别 × 结婚意愿"],
+  ["D01", "R01", "性别 × 生育意愿"],
+  ["D03", "U01", "感情状态与恋爱经历 × 结婚意愿"],
+  ["C01", "A01", "恋爱意愿 × 主动行为"],
+  ["U01", "R01", "结婚意愿 × 生育意愿"],
+  ["F01", "U01", "日常开支压力 × 结婚意愿"],
+  ["F03", "U01", "家庭结婚期待 × 个人结婚意愿"],
+];
+
+function buildAnalysis(rows, questions, durations) {
+  // Only shared, single-choice wording can enter these tables.
+  const pairIds = new Set(PAIRS.flatMap(([x, y]) => [x, y]));
+  const axes = new Map(
+    [...new Set([...PRIMARY_CORE, ...pairIds])].map((id) => {
+      const q = questions.find((q) => q.id === id);
+      if (q.hasVariants || (pairIds.has(id) && q.type !== "single"))
+        throw Error("invalid_analysis_axis");
+      const options = q.variants[0].counts.map(({ value, label }) => ({
+        value,
+        label,
+      }));
+      const answers = rows.map((row) => {
+        const { response, excluded } = scopedResponse(row, id);
+        if (excluded) return { excluded };
+        const selected = selectedValues(response, options);
+        return selected
+          ? {
+              value:
+                q.type === "single"
+                  ? options.find((o) => selected.has(o.value)).value
+                  : null,
+            }
+          : { excluded: "missing" };
+      });
+      return [id, { options, answers }];
+    }),
+  );
+  function coverage(ids, visit) {
+    const counts = { notShown: 0, scopeExcluded: 0, missing: 0, valid: 0 };
+    for (let i = 0; i < rows.length; i++) {
+      const answers = ids.map((id) => axes.get(id).answers[i]);
+      const excluded = ["notShown", "scopeExcluded", "missing"].find((reason) =>
+        answers.some((a) => a.excluded === reason),
+      );
+      if (excluded) counts[excluded]++;
+      else {
+        counts.valid++;
+        visit?.(...answers.map((a) => a.value));
+      }
+    }
+    const eligible = counts.valid + counts.missing;
+    return { ...counts, eligible, percent: ratio(counts.valid, eligible) };
+  }
+  const crosses = PAIRS.map(([x, y, title]) => {
+    const columns = axes.get(y).options;
+    const groups = axes.get(x).options.map((option) => ({
+      ...option,
+      valid: 0,
+      counts: columns.map(() => ({ count: 0 })),
+    }));
+    const scope = coverage([x, y], (a, b) => {
+      const group = groups.find((g) => g.value === a);
+      group.valid++;
+      group.counts[columns.findIndex((c) => c.value === b)].count++;
+    });
+    for (const group of groups)
+      for (const cell of group.counts)
+        cell.percent = ratio(cell.count, group.valid);
+    return { x, y, title, columns, groups, ...scope };
+  });
+  const days = new Map();
+  for (const row of rows) {
+    const day = dayOf(row.createdAt);
+    days.set(day, (days.get(day) || 0) + 1);
+  }
+  const peak = Math.max(0, ...days.values());
+  const intervals = [
+    [0, 120, "不足 2 分钟"],
+    [120, 300, "2 至不足 5 分钟"],
+    [300, 600, "5 至不足 10 分钟"],
+    [600, Infinity, "10 分钟及以上"],
+  ];
+  const quality = {
+    core: { ids: PRIMARY_CORE, ...coverage(PRIMARY_CORE) },
+    peak: {
+      count: peak,
+      percent: ratio(peak, rows.length),
+      days: [...days]
+        .filter(([, n]) => n === peak)
+        .map(([day]) => day)
+        .sort(),
+    },
+    durations: intervals.map(([start, end, label]) => {
+      const count = durations.filter((n) => n >= start && n < end).length;
+      return { label, count, percent: ratio(count, durations.length) };
+    }),
+  };
+  return { crosses, quality };
+}
+
 export function buildSummary(rows, filters = {}, now = new Date()) {
   const today = dayOf(now),
     byDay = new Map();
@@ -369,6 +486,7 @@ export function buildSummary(rows, filters = {}, now = new Date()) {
     },
     questionStats: questions,
     themes: buildThemes(questions),
+    ...buildAnalysis(rows, questions, durations),
     collection: buildCollection(rows, filters, now),
   };
 }

@@ -203,6 +203,129 @@ test("empty results preserve zero options and null proportions rather than fabri
   );
 });
 
+test("all seven crosses use paired valid answers, preserve uncertainty and count each exclusion once", () => {
+  const rows = [
+    row({ complete: true, answers: { A01: "no", R01: "no" } }),
+    row({ complete: true, answers: { A01: "yes", U01: "unsure" } }),
+    row({
+      complete: true,
+      answers: { D01: "declined", U01: "declined", A01: "unsure" },
+    }),
+    row({ complete: true, answers: { D01: "male", D04: "declined" } }),
+    row({ complete: true, answers: { D04: "married" } }),
+    row({
+      complete: true,
+      answers: { D03: "partner", D01: "male", R01: "unsure" },
+    }),
+    row({ complete: true, skipped: ["C01", "A01", "U01"] }),
+    row({
+      complete: true,
+      answers: { A01: "not_applicable", U01: "not_applicable" },
+    }),
+  ];
+  const { crosses } = buildSummary(rows);
+  assert.deepEqual(
+    crosses.map((p) => p.x + "-" + p.y),
+    [
+      "D01-U01",
+      "D01-R01",
+      "D03-U01",
+      "C01-A01",
+      "U01-R01",
+      "F01-U01",
+      "F03-U01",
+    ],
+  );
+  for (const p of crosses) {
+    assert.equal(
+      p.valid + p.notShown + p.scopeExcluded + p.missing,
+      rows.length,
+    );
+    assert.equal(
+      p.groups.reduce((n, g) => n + g.valid, 0),
+      p.valid,
+    );
+    for (const g of p.groups) {
+      assert.equal(
+        g.counts.reduce((n, c) => n + c.count, 0),
+        g.valid,
+      );
+      for (const c of g.counts)
+        assert.equal(
+          c.percent,
+          g.valid ? Math.round((c.count / g.valid) * 1000) / 10 : null,
+        );
+    }
+  }
+  assert.deepEqual(
+    crosses.map((p) => p.valid),
+    [3, 7, 3, 3, 3, 3, 3],
+  );
+  assert.equal(crosses[0].scopeExcluded, 1);
+  assert.equal(crosses[0].notShown, 1);
+  assert.equal(crosses[0].missing, 3);
+  assert.deepEqual(
+    crosses[0].groups[0].counts.map((c) => c.percent),
+    [50, 0, 0, 50],
+  );
+  assert.deepEqual(
+    crosses[3].groups[0].counts.map((c) => c.count),
+    [1, 1, 1],
+  );
+  assert.equal(crosses[3].notShown, 3);
+  assert.equal(
+    crosses[4].groups[0].counts.find(
+      (_, i) => crosses[4].columns[i].value === "no",
+    ).count,
+    1,
+  );
+  assert.ok(
+    buildSummary([]).crosses.every((p) => p.valid === 0 && p.percent === null),
+  );
+});
+
+test("core coverage includes valid multi-select and uncertainty, with separate duration and full-period peak bases", () => {
+  const rows = [0, 119, 120, 299, 300, 599, 600].map((durationSeconds, i) =>
+    row({
+      complete: true,
+      durationSeconds,
+      createdAt: i % 2 ? "2026-11-06T16:00:00Z" : "2026-11-06T15:59:59Z",
+      answers: [
+        { U02: "unsure" },
+        { F02: "not_applicable" },
+        { D04: "declined" },
+        { D04: "married" },
+        { F03: "declined", F02: "declined" },
+        { F02: "unsure" },
+        {},
+      ][i],
+    }),
+  );
+  const { quality } = buildSummary(rows, {}, new Date("2027-02-01T00:00:00Z"));
+  assert.equal(quality.core.valid, 3);
+  assert.equal(quality.core.percent, 60);
+  assert.equal(quality.core.missing, 2);
+  assert.equal(quality.core.scopeExcluded, 1);
+  assert.equal(quality.core.notShown, 1);
+  assert.deepEqual(quality.peak, {
+    days: ["2026-11-06"],
+    count: 4,
+    percent: 57.1,
+  });
+  assert.deepEqual(buildSummary(rows.slice(0, 2)).quality.peak.days, [
+    "2026-11-06",
+    "2026-11-07",
+  ]);
+  assert.deepEqual(
+    quality.durations.map((d) => d.count),
+    [1, 2, 2, 1],
+  );
+  const empty = buildSummary([]).quality;
+  assert.equal(empty.core.percent, null);
+  assert.equal(empty.peak.percent, null);
+  assert.ok(empty.durations.every((d) => d.percent === null));
+});
+
 test("theme summaries preserve ties, uncertainty, per-question scope and distinct support respondents", () => {
   const rows = [
     row({ answers: { F01: "large", F03: "want", H02: "self_help" } }),
