@@ -11,6 +11,8 @@
     "start:admin": "node server/admin.mjs",
     "check:admin": "node --test scripts/check-admin.mjs",
     "check:admin:browser": "node scripts/check-admin-browser.mjs",
+    "check:international": "node --test scripts/check-international.mjs",
+    "check:international:browser": "node scripts/check-international-browser.mjs",
     "setup-admin": "node server/setup-admin.mjs"
   }
 }

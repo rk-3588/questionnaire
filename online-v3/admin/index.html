@@ -9,8 +9,8 @@
     <meta name="robots" content="noindex,nofollow" />
     <meta name="theme-color" content="#faf4e8" />
     <title>心动之间 · 问卷统计</title>
-    <link rel="stylesheet" href="/styles.css?v=classroom-2" />
-    <script type="module" src="/app.js?v=classroom-3"></script>
+    <link rel="stylesheet" href="/styles.css?v=international-1" />
+    <script type="module" src="/app.js?v=international-1"></script>
   </head>
   <body>
     <a class="skip-link" href="#content">跳到主要内容</a>
@@ -304,6 +304,18 @@
             </div>
           </section>
         </section>
+        <details class="reading-note panel" id="international">
+          <summary>国际版短问卷 · 独立回收与导出</summary>
+          <p id="international-count" role="status"></p>
+          <p>此处仅统计国际版实收答卷，导出包含所有在读资格状态，不受上方筛选或课堂演示影响。</p>
+          <div class="international-links">
+            <a class="quiet" href="https://query.linxiksp.cn/international" target="_blank" rel="noopener noreferrer">英文问卷 ↗</a>
+            <a class="quiet" href="https://query.linxiksp.cn/international?lang=zh" target="_blank" rel="noopener noreferrer">中文问卷 ↗</a>
+            <a class="quiet" href="/api/admin/international/export?format=csv">导出国际版 CSV ↓</a>
+            <a class="quiet" href="/api/admin/international/export?format=json">导出国际版 JSON ↓</a>
+            <button class="quiet" id="international-refresh">刷新数量 ↻</button>
+          </div>
+        </details>
         <details class="reading-note panel">
           <summary>统计口径与阅读说明</summary>
           <p>

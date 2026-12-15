@@ -16,6 +16,8 @@ import {
   SURVEY_VERSION,
 } from "../public/survey-core.mjs";
 import { readAuth, createAuth, verifyPassword } from "./auth.mjs";
+import { validateInternational, internationalCSV } from "./international.mjs";
+import { VERSION as INTERNATIONAL_VERSION } from "../public/international/core.mjs";
 import {
   parseFilters,
   filterRecords,
@@ -94,6 +96,7 @@ export function createSurveyServer(options = {}) {
     options.dataDir || process.env.SURVEY_DATA_DIR || resolve(root, "data"),
   );
   const dataFile = join(dataDir, "submissions-v3.json");
+  const internationalFile = join(dataDir, "submissions-international-v1.json");
   const host = options.host || process.env.HOST || "127.0.0.1";
   const publicOrigin =
     options.publicOrigin ??
@@ -230,9 +233,9 @@ export function createSurveyServer(options = {}) {
       throw Object.assign(Error("invalid_json"), { status: 400 });
     }
   }
-  async function records() {
+  async function records(file = dataFile) {
     try {
-      const values = JSON.parse(await readFile(dataFile, "utf8"));
+      const values = JSON.parse(await readFile(file, "utf8"));
       if (!Array.isArray(values)) throw Error("invalid_data_file");
       return values;
     } catch (error) {
@@ -240,9 +243,9 @@ export function createSurveyServer(options = {}) {
       throw error;
     }
   }
-  async function store(data) {
+  async function store(data, file) {
     const operation = writes.then(async () => {
-      const rows = await records(),
+      const rows = await records(file),
         payloadHash = hash(canonical(data));
       const existing = rows.find((r) => r.submissionId === data.submissionId);
       if (existing) {
@@ -259,7 +262,7 @@ export function createSurveyServer(options = {}) {
       await mkdir(dataDir, { recursive: true, mode: 0o700 });
       const temp = join(dataDir, `.submissions-${randomUUID()}.tmp`);
       await writeFile(temp, JSON.stringify([...rows, record]), { mode: 0o600 });
-      await rename(temp, dataFile);
+      await rename(temp, file);
       return { receipt: record.receipt, duplicate: false };
     });
     writes = operation.catch(() => {});
@@ -300,28 +303,34 @@ export function createSurveyServer(options = {}) {
       return send(res, 403, { error: "same_origin_required" });
     if (path === "/api/health" && req.method === "GET")
       return send(res, 200, { ok: true, version: SURVEY_VERSION });
-    if (path === "/api/submissions" && req.method === "POST") {
+    const international = path === "/api/international/submissions";
+    if (path === "/api/submissions" || international) {
+      if (req.method !== "POST")
+        return send(res, 405, { error: "method_not_allowed" });
       if (
         limit(
           submissionLimits,
-          clientAddress(req, trustProxy),
+          path + ":" + clientAddress(req, trustProxy),
           60,
           10 * 60 * 1000,
         )
       )
         return send(res, 429, { error: "too_many_requests" });
       const input = await body(req),
-        result = validateSubmission(input);
+        result = international
+          ? validateInternational(input)
+          : validateSubmission(input);
       if (!result.ok)
         return send(res, 400, {
           error: "invalid_submission",
           fields: result.errors,
         });
-      const saved = await store(result.data);
+      const saved = await store(
+        result.data,
+        international ? internationalFile : dataFile,
+      );
       return send(res, saved.duplicate ? 200 : 201, saved);
     }
-    if (path === "/api/submissions")
-      return send(res, 405, { error: "method_not_allowed" });
     if (path === "/api/admin/session" && req.method === "GET") {
       const session = getSession(req);
       if (session)
@@ -391,6 +400,42 @@ export function createSurveyServer(options = {}) {
     }
     if (req.method !== "GET")
       return send(res, 405, { error: "method_not_allowed" });
+    if (path === "/api/admin/international") {
+      const rows = await records(internationalFile);
+      return send(res, 200, {
+        total: rows.length,
+        enrolled: rows.filter((row) => row.eligibility === "enrolled").length,
+      });
+    }
+    if (path === "/api/admin/international/export") {
+      const format = url.searchParams.get("format") || "csv";
+      if (!["csv", "json"].includes(format))
+        return send(res, 400, { error: "invalid_format" });
+      const rows = await records(internationalFile);
+      const now = new Date().toISOString();
+      const filename =
+        "xindong-international-" + now.slice(0, 10) + "." + format;
+      const content =
+        format === "csv"
+          ? internationalCSV(rows, csvCell)
+          : JSON.stringify(
+              {
+                surveyVersion: INTERNATIONAL_VERSION,
+                exportedAt: now,
+                records: rows.map(adminRecord),
+              },
+              null,
+              2,
+            );
+      res.writeHead(200, {
+        ...securityHeaders,
+        ...apiCacheHeaders,
+        "Content-Type":
+          format === "csv" ? "text/csv; charset=utf-8" : types[".json"],
+        "Content-Disposition": 'attachment; filename="' + filename + '"',
+      });
+      return res.end(content);
+    }
     const selection = parseFilters(url),
       selected = filterRecords(await records(), selection);
     if (path === "/api/admin/summary")
@@ -533,6 +578,11 @@ export function createSurveyServer(options = {}) {
       return send(res, 404, { error: "not_found" });
     if (mode === "public" && /^\/admin(?:[./-]|$)/.test(pathname))
       return send(res, 404, { error: "not_found" });
+    if (
+      mode === "public" &&
+      ["/international", "/international/"].includes(pathname)
+    )
+      pathname = "/international/index.html";
     const mapped =
       pathname === "/"
         ? "index.html"

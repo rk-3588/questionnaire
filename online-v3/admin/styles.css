@@ -1175,6 +1175,16 @@ td .quiet {
   color: var(--muted);
   font-size: 10px;
 }
+.international-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 12px;
+}
+.international-links a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .reading-note {
   margin-top: 25px;
   padding: 18px 24px;

@@ -1,0 +1,249 @@
+:lang(en) {
+  font-family: system-ui, sans-serif;
+}
+.languages {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  padding: 3px;
+}
+.languages button {
+  background: transparent;
+  color: var(--ink);
+  min-height: 34px;
+  padding: 4px 14px;
+  font-size: 13px;
+  border-radius: 5px;
+}
+.languages [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--white);
+}
+main:focus,
+h1:focus {
+  outline: 0;
+}
+.hero-copy {
+  min-width: 0;
+}
+.hero h1 {
+  font-size: clamp(50px, 6.6vw, 94px);
+}
+:lang(en) .hero h1,
+:lang(en) .aside-intro h2,
+:lang(en) .art-caption,
+:lang(en) .hero-tagline,
+:lang(en) .review-page h1,
+:lang(en) .done-page h1 {
+  font-family: Georgia, "Times New Roman", serif;
+  letter-spacing: -0.025em;
+}
+:lang(en) .hero h1 {
+  line-height: 1.03;
+  font-size: clamp(56px, 7.4vw, 106px);
+}
+:lang(en) .hero h1 em {
+  color: var(--red);
+  font-family: inherit;
+  font-weight: 400;
+}
+:lang(en) .hero-tagline {
+  font-size: clamp(22px, 2.05vw, 32px);
+  line-height: 1.2;
+  max-width: 23ch;
+}
+:lang(en) .eyebrow {
+  letter-spacing: 0.05em;
+}
+.hero-fine {
+  max-width: 48ch;
+  line-height: 1.7;
+  color: #606562;
+  font-size: 13px;
+}
+.privacy-strip p,
+.question-hint,
+.answer-row p,
+.survey-aside .aside-intro p {
+  color: #606562;
+  line-height: 1.65;
+}
+.privacy-strip .text-button {
+  white-space: nowrap;
+}
+.site-footer,
+.site-footer .text-button {
+  font-size: 12px;
+  color: #606562;
+}
+.section-list li {
+  color: #66685e;
+  font-size: 13px;
+}
+.progress-head {
+  font-size: 13px;
+  color: #5c665c;
+}
+.question-title {
+  line-height: 1.4;
+  margin-top: 12px;
+}
+.question-hint,
+.option,
+.answer-row p,
+.text-button,
+.question-navigation .primary {
+  font-size: 14px;
+}
+.option:focus-within {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+.fields {
+  display: grid;
+  gap: 20px;
+  margin-top: 24px;
+}
+.fields label {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.picker {
+  display: flex;
+  align-items: center;
+  position: relative;
+  min-width: 0;
+  min-height: 46px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 36px 10px 12px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 400;
+}
+.picker::after {
+  content: "";
+  position: absolute;
+  right: 16px;
+  top: calc(50% - 6px);
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.picker:focus-within {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+.picker:has(option[value=""]:checked) {
+  color: #686c68;
+}
+.picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  font-size: 16px;
+  opacity: 0;
+}
+.response-text {
+  font-size: 16px;
+  min-height: 135px;
+  margin-top: 18px;
+}
+.question-navigation {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.question-navigation .primary {
+  margin-left: auto;
+}
+.question-navigation .skip {
+  color: #606562;
+  margin-left: auto;
+}
+.question-navigation .skip + .primary {
+  margin-left: 0;
+}
+.answer-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.answer-row p {
+  white-space: pre-wrap;
+}
+.done-page p {
+  overflow-wrap: anywhere;
+}
+:lang(en) .aside-intro h2 {
+  line-height: 1.18;
+}
+@media (max-width: 760px) {
+  .hero h1 {
+    font-size: clamp(50px, 14vw, 72px);
+  }
+  :lang(en) .hero h1 {
+    font-size: clamp(48px, 15vw, 74px);
+  }
+  .hero-fine {
+    font-size: 12px;
+    margin-bottom: 0;
+  }
+  .privacy-strip {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .privacy-strip p {
+    flex: 1 1 160px;
+  }
+  .question-title {
+    font-size: 21px;
+  }
+  .languages button {
+    padding: 4px 10px;
+  }
+  .review-actions .primary {
+    gap: 18px;
+  }
+  .progress-track {
+    margin-bottom: 20px;
+  }
+  .question-navigation .primary {
+    padding: 10px 14px;
+    gap: 10px;
+  }
+  .question-navigation {
+    gap: 9px;
+  }
+  .fields label {
+    font-size: 14px;
+  }
+}
+@media (max-width: 380px) {
+  .brand {
+    font-size: 18px;
+    letter-spacing: 0;
+    gap: 5px;
+  }
+  .languages button,
+  .question-navigation .text-button,
+  .question-navigation .primary {
+    font-size: 12px;
+  }
+  .languages button {
+    padding: 4px 8px;
+  }
+  .question-navigation .primary {
+    padding: 10px;
+    gap: 6px;
+  }
+}

@@ -93,6 +93,8 @@ function showLogin() {
   loadSeq++;
   comparisonSeq++;
   $("dashboard").hidden = true;
+  $("international").open = false;
+  $("international-count").textContent = "";
   $("logout").hidden = true;
   $("auth").hidden = false;
   $("detail").close();
@@ -1240,6 +1242,23 @@ $("auth-form").addEventListener("submit", async (event) => {
     $("auth-submit").disabled = false;
   }
 });
+async function loadInternational() {
+  if (!authenticated || !$("international").open) return;
+  const status = $("international-count");
+  status.textContent = "正在读取国际版答卷…";
+  $("international-refresh").disabled = true;
+  try {
+    const { total, enrolled } = await api("/api/admin/international");
+    if (authenticated)
+      status.textContent = `实收 ${number(total)} 份，其中确认高校在读 ${number(enrolled)} 份，在读资格未透露 ${number(total - enrolled)} 份。`;
+  } catch (error) {
+    if (authenticated) status.textContent = error.message;
+  } finally {
+    $("international-refresh").disabled = false;
+  }
+}
+$("international").addEventListener("toggle", loadInternational);
+$("international-refresh").addEventListener("click", loadInternational);
 $("logout").addEventListener("click", async () => {
   try {
     await api("/api/admin/logout", { method: "POST", body: "{}" });

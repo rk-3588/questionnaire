@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#faf4e8" />
+    <meta
+      name="description"
+      content="An anonymous survey about relationships and marriage for university students around the world. 心动之间 · 国际版大学生婚恋意愿短问卷"
+    />
+    <title>Love &amp; Marriage · 心动之间</title>
+    <link rel="icon" href="/assets/heart.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/international/style.css" />
+    <script type="module" src="/international/app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/international" data-action="home" lang="zh-CN"
+        ><svg viewBox="0 0 42 40" aria-hidden="true">
+          <path
+            d="M21 34C15 29 3 20 4 12 5 2 17 3 21 11 25 3 37 2 38 12 39 20 27 29 21 34Z"
+          />
+          <path d="m9 30 4 5m18-31 1-4" /></svg
+        >心动之间</a
+      >
+      <div class="languages" role="group" aria-label="Language / 语言">
+        <button lang="en" data-action="en">English</button>
+        <button lang="zh-CN" data-action="zh">中文</button>
+      </div>
+    </header>
+    <main id="main" tabindex="-1"></main>
+    <footer class="site-footer">
+      <span id="foot-title"></span
+      ><button
+        class="text-button"
+        data-action="privacy"
+        id="privacy-link"
+      ></button>
+    </footer>
+    <dialog
+      class="privacy-dialog"
+      aria-labelledby="privacy-title"
+      id="privacy"
+    ></dialog>
+    <noscript
+      ><p class="noscript">
+        Please enable JavaScript to take this survey. 请启用 JavaScript
+        后填写问卷。
+      </p></noscript
+    >
+  </body>
+</html>
