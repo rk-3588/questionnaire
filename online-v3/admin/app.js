@@ -1,3 +1,9 @@
+import {
+  projectComparison,
+  projectSummary,
+  TARGET,
+} from "./projection.mjs?v=classroom-1";
+
 const $ = (id) => document.getElementById(id);
 const routeNames = {
   A: "暂无已确认伴侣",
@@ -40,6 +46,8 @@ const errorNames = {
 let csrf = "",
   setup = false,
   authenticated = false,
+  actual = null,
+  classroomBase = 0,
   summaryData = null;
 let applied = new URLSearchParams("eligibility=enrolled"),
   page = 1,
@@ -77,6 +85,13 @@ function enableExports(enabled) {
 function showLogin() {
   authenticated = false;
   csrf = "";
+  actual = null;
+  classroomBase = 0;
+  $("classroom").checked = false;
+  $("classroom").disabled = true;
+  $("classroom-notice").hidden = true;
+  $("classroom-basis").textContent = "";
+  $("classroom-note").textContent = "";
   summaryData = null;
   loadSeq++;
   comparisonSeq++;
@@ -185,36 +200,48 @@ function filterCaption(params) {
     );
   return parts.join(" · ");
 }
-async function load(params = applied, targetPage = page) {
+async function load(
+  params = applied,
+  targetPage = page,
+  classroom = Boolean(classroomBase),
+) {
   const seq = ++loadSeq,
     listParams = new URLSearchParams(params);
   listParams.set("page", targetPage);
   listParams.set("limit", 25);
   $("dashboard-error").textContent = "";
   $("refresh").disabled = true;
+  $("classroom").disabled = true;
+  $("exit-classroom").disabled = true;
   $("refresh").textContent = "正在刷新…";
   $("filter-caption").textContent = "正在读取所选范围…";
   try {
-    const [summary, list] = await Promise.all([
+    // The multiplier uses the full collection, never the size of a filtered group.
+    const [summary, list, all] = await Promise.all([
       api("/api/admin/summary?" + params),
       api("/api/admin/responses?" + listParams),
+      classroom && params.size ? api("/api/admin/summary") : null,
     ]);
     if (seq !== loadSeq || !authenticated) return;
+    if (targetPage > list.pages) {
+      await load(params, list.pages, classroom);
+      return;
+    }
+    const base = classroom ? (all || summary).total : 0;
+    const view = classroom ? projectSummary(summary, base) : summary;
     applied = new URLSearchParams(params);
     page = targetPage;
     pages = list.pages;
-    summaryData = summary;
-    if (page > pages) {
-      await load(applied, pages);
-      return;
-    }
+    actual = summary;
+    classroomBase = base;
+    summaryData = view;
     $("filter-caption").textContent = "当前范围：" + filterCaption(applied);
     $("updated-at").textContent = "更新于 " + dateTime(summary.generatedAt);
     renderStats();
     renderOverview();
     renderCrossOptions();
     renderQuestionOptions();
-    renderQuestion();
+    renderQuestion(true);
     renderRecords(list);
     enableExports(true);
   } catch (error) {
@@ -226,26 +253,57 @@ async function load(params = applied, targetPage = page) {
       : "尚未读取到统计数据。";
   } finally {
     if (seq === loadSeq) {
+      $("classroom").checked = Boolean(classroomBase);
+      $("classroom").disabled = !summaryData;
+      $("exit-classroom").disabled = false;
       $("refresh").disabled = false;
       $("refresh").textContent = "刷新数据 ↻";
     }
   }
 }
 function renderStats() {
-  const d = summaryData;
+  if (!summaryData) return;
+  const demo = Boolean(classroomBase);
+  const projecting = demo && $("panel-records").hidden;
+  const d = projecting ? summaryData : actual;
+  $("classroom-notice").hidden = !demo;
+  if (demo) {
+    $("classroom-basis").textContent = projecting
+      ? `课堂演示 · 实收 ${number(classroomBase)} 份 → 折算 ${TARGET} 份`
+      : "课堂演示 · 此页为实收记录";
+    const scope =
+      actual.total === classroomBase
+        ? ""
+        : `当前筛选 ${number(actual.total)} → ${number(summaryData.total)} 份。`;
+    $("classroom-note").textContent = projecting
+      ? scope + "人数取整，比例按实收样本计算。"
+      : "答卷、留言与导出均为原始数据。";
+  }
+  for (const format of ["csv", "json"])
+    $("export-" + format).textContent =
+      `导出${demo ? "实收" : ""} ${format.toUpperCase()} ↓`;
+  $("tab-records").textContent = demo ? "实收记录" : "回答记录";
   const items = [
     [
-      "提交答卷",
+      projecting ? "演示折算" : "提交答卷",
       number(d.total),
       `高校在读 ${number(d.eligible)} · 资格未透露 ${number(d.unknown)}`,
     ],
-    ["今日提交", number(d.today), "北京时间 · 当前筛选范围"],
+    [
+      projecting ? "今日折算" : "今日提交",
+      number(d.today),
+      "北京时间 · 当前筛选范围",
+    ],
     [
       "填写用时中位数",
       duration(d.medianSeconds),
       `${number(d.durationCount)} 份记录了正数用时`,
     ],
-    ["补充留言", number(d.textCount), "有文字补充的答卷 · 仅供授权查看"],
+    [
+      projecting ? "留言折算" : "补充留言",
+      number(d.textCount),
+      projecting ? "按实收留言比例折算" : "有文字补充的答卷 · 仅供授权查看",
+    ],
   ];
   $("stats").replaceChildren(
     ...items.map(([title, value, note]) => {
@@ -288,7 +346,13 @@ function questionCard(q, variant = q.variants[0]) {
   if (q.hasVariants) card.append(el("p", variant.title, "chart-subtitle"));
   if (q.type === "text")
     card.append(
-      el("p", "补充文字保留在单份回答中，请切换“回答记录”查看。", "no-values"),
+      el(
+        "p",
+        classroomBase
+          ? "仅折算人数，原文请在“实收记录”查看。"
+          : "补充文字保留在单份回答中，请切换“回答记录”查看。",
+        "no-values",
+      ),
     );
   else {
     if (!variant.valid)
@@ -325,6 +389,8 @@ function openQuestion(id, variant) {
   $("question-select").focus();
 }
 function sourceText(metric) {
+  if (metric.tiedCounts)
+    return `并列项折算人数分别为 ${metric.tiedCounts.map(number).join("、")} 人，有效 ${number(metric.valid)} 人`;
   return `${metric.kind === "leaders" && metric.choices.length > 1 ? "每项 " : ""}${number(metric.count)} / ${number(metric.valid)} 人 · ${metric.note}`;
 }
 function leaderText(metric) {
@@ -332,6 +398,8 @@ function leaderText(metric) {
   const choices = metric.choices
     .map((choice) => `“${choice.label}”`)
     .join("、");
+  if (metric.tiedCounts)
+    return `${metric.label}中，${choices}按原始比例并列最多（各 ${percent(metric.percent)}）。`;
   return `${metric.label}中，${metric.choices.length > 1 ? "并列最多的选择是" : "最多的选择是"}${choices}（${metric.choices.length > 1 ? "每项" : ""}${number(metric.count)} 人，${percent(metric.percent)}）。`;
 }
 function themeCard(theme, index) {
@@ -502,7 +570,11 @@ function renderCollection(body) {
     daily = el("section", undefined, "collection-chart");
   daily.append(
     el("h3", "每日新增"),
-    el("p", "点击柱形可查看当日记录", "muted"),
+    el(
+      "p",
+      classroomBase ? "点击柱形查看当日实收记录" : "点击柱形可查看当日记录",
+      "muted",
+    ),
   );
   const chart = el(
     "div",
@@ -591,7 +663,7 @@ function collectionCard() {
     heading = el("div", undefined, "section-heading");
   const title = el("div");
   title.append(
-    el("h2", "回收趋势"),
+    el("h2", classroomBase ? "回收趋势 · 演示折算" : "回收趋势"),
     el("p", "查看新增与累计答卷，了解调查的回收进度。", "muted"),
   );
   const label = el("label", "展示时段"),
@@ -661,7 +733,7 @@ function overviewMetric(topic) {
   };
   switch (topic.id) {
     case "profile":
-      return ["当前样本", number(total) + " 份"];
+      return [classroomBase ? "折算样本" : "当前样本", number(total) + " 份"];
     case "intention":
       return share("愿意未来结婚", "U01", "yes");
     case "behavior":
@@ -762,7 +834,11 @@ function qualityCards(grid) {
       bar(
         q.title,
         q.valid,
-        q.shown ? Math.round((q.valid / q.shown) * 1000) / 10 : null,
+        classroomBase
+          ? q.validRate
+          : q.shown
+            ? Math.round((q.valid / q.shown) * 1000) / 10
+            : null,
       ),
     );
     button.append(
@@ -1028,7 +1104,14 @@ function distributionTable(data, heading) {
     const row = document.createElement("tr"),
       label = el("th", group.label);
     label.scope = "row";
-    label.append(el("small", `n = ${number(group.valid)}`));
+    label.append(
+      el(
+        "small",
+        classroomBase
+          ? `折算 ${number(group.valid)} 人 · 实收 ${number(group.observedValid)} 人`
+          : `n = ${number(group.valid)}`,
+      ),
+    );
     row.append(label);
     for (const count of group.counts) {
       const cell = el("td", percent(count.percent));
@@ -1060,7 +1143,10 @@ async function renderComparison(q) {
     const data = await api("/api/admin/comparison?" + params);
     if (seq !== comparisonSeq || !authenticated) return;
     $("comparison-table").replaceChildren(
-      distributionTable(data, "群体 / 有效选择人数"),
+      distributionTable(
+        classroomBase ? projectComparison(data, q) : data,
+        "群体 / 有效选择人数",
+      ),
     );
     $("comparison-note").textContent =
       "每组按本题有效选择人数计算；无有效选择时显示“—”。" +
@@ -1077,6 +1163,7 @@ function switchTab(tab) {
     button.tabIndex = selected ? 0 : -1;
     $("panel-" + button.dataset.tab).hidden = !selected;
   }
+  renderStats();
 }
 function renderRecords(list) {
   $("result-count").textContent = `${number(list.total)} 份`;
@@ -1187,13 +1274,21 @@ $("filters").addEventListener("submit", (event) => {
   event.preventDefault();
   void load(formParams(), 1);
 });
+$("classroom").addEventListener("change", (event) => {
+  event.stopPropagation();
+  void load(applied, page, event.target.checked);
+});
+$("exit-classroom").addEventListener(
+  "click",
+  () => void load(applied, page, false),
+);
 $("filters").addEventListener("change", () => {
   $("filter-caption").textContent =
     "筛选条件已更改，点击“应用筛选”后更新图表。";
 });
 $("reset").addEventListener("click", () => {
   HTMLFormElement.prototype.reset.call($("filters"));
-  void load(formParams(), 1);
+  void load(formParams(), 1, false);
 });
 $("refresh").addEventListener("click", () => void load());
 $("prev").addEventListener("click", () => {

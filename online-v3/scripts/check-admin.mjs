@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { get } from "node:http";
 import { fixture } from "./admin-fixtures.mjs";
+import { projectSummary, projectComparison } from "../admin/projection.mjs";
 import {
   buildSummary,
   buildComparison,
@@ -23,6 +24,115 @@ const row = (options) => fixture(options).row;
 const option = (q, name) =>
   q.variants[0].counts.find((item) => item.value === name);
 const filters = (query) => parseFilters(new URL("http://localhost/?" + query));
+
+test("classroom projections preserve original proportions, branches, ties and the scope of each table", () => {
+  const rows = Array.from({ length: 44 }, (_, i) =>
+    row({
+      complete: true,
+      durationSeconds: i === 0 ? 0 : 120 + i,
+      createdAt: new Date(Date.UTC(2026, 0, 1 + (i % 10))).toISOString(),
+      answers: {
+        D01: i < 19 ? "female" : "male",
+        D03: i < 36 ? "never" : "partner",
+        U01: i < 23 ? "yes" : i < 38 ? "neutral" : "no",
+        U02: i % 2 ? "unsure" : "within_ten",
+        F02: i < 2 ? "not_applicable" : ["relationship", "practical"],
+        H01: i % 2 ? "communication" : "meet",
+        A01: i % 3 ? "no" : "yes",
+        R01: i % 3 ? "unsure" : "yes",
+        O01: i < 3 ? { values: ["write"], text: "test comment" } : undefined,
+      },
+    }),
+  );
+  const original = buildSummary(rows, {}, new Date("2026-01-10T04:00:00Z"));
+  const snapshot = structuredClone(original);
+  const view = projectSummary(original, 44);
+  assert.deepEqual(original, snapshot);
+  assert.equal(view.total, 247);
+  assert.equal(view.quality.core.valid, 236);
+  assert.equal(view.quality.core.percent, 95.5);
+  assert.equal(view.medianSeconds, original.medianSeconds);
+  assert.equal(view.collection.days.at(-1).cumulative, 247);
+  assert.equal(
+    view.collection.days.reduce((s, d) => s + d.count, 0),
+    247,
+  );
+  assert.equal(
+    view.quality.durations.reduce((s, d) => s + d.count, 0),
+    view.durationCount,
+  );
+  assert.equal(view.textCount, 17);
+  assert.equal(view.themes[2].summary.choices.length, 2);
+  assert.equal(view.themes[2].summary.percent, 50);
+  const question = (id) => view.questionStats.find((q) => q.id === id);
+  const counts = (id) => question(id).variants[0].counts.map((c) => c.count);
+  assert.deepEqual(counts("D01"), [107, 140, 0]);
+  assert.deepEqual(counts("U01"), [129, 84, 34, 0]);
+  assert.deepEqual(counts("F02").slice(0, 2), [236, 236]);
+  assert.equal(question("A01").valid, 202);
+  assert.equal(view.themes[0].metrics[1].count, 129);
+  assert.equal(view.themes[0].metrics[1].percent, 52.3);
+  for (const [i, q] of view.questionStats.entries()) {
+    assert.equal(q.notShown + q.scopeExcluded + q.shown, 247);
+    assert.equal(
+      q.variants.reduce((n, v) => n + v.valid, 0),
+      q.valid,
+    );
+    for (const [j, v] of q.variants.entries()) {
+      assert.equal(
+        Object.values(v.statuses).reduce((a, b) => a + b, 0),
+        v.shown,
+      );
+      if (q.type === "single")
+        assert.equal(
+          v.counts.reduce((s, c) => s + c.count, 0),
+          v.valid,
+        );
+      assert.deepEqual(
+        v.counts.map((c) => c.percent),
+        original.questionStats[i].variants[j].counts.map((c) => c.percent),
+      );
+    }
+  }
+  const comparison = projectComparison(
+    buildComparison(rows, "U01", "gender"),
+    question("U01"),
+  );
+  const multi = projectComparison(
+    buildComparison(rows, "H01", "gender"),
+    question("H01"),
+  );
+  assert.deepEqual(
+    multi.columns.map((_, i) =>
+      multi.groups.reduce((n, g) => n + g.counts[i].count, 0),
+    ),
+    counts("H01"),
+  );
+  for (const table of [...view.crosses, { ...comparison, valid: 247 }]) {
+    assert.equal(
+      table.groups.reduce((s, g) => s + g.valid, 0),
+      table.valid,
+    );
+    for (const g of table.groups)
+      assert.equal(
+        g.counts.reduce((s, c) => s + c.count, 0),
+        g.valid,
+      );
+  }
+  assert.deepEqual(
+    comparison.groups.map((g) => g.valid),
+    [107, 140, 0, 0],
+  );
+  assert.deepEqual(
+    comparison.columns.map((_, i) =>
+      comparison.groups.reduce((s, g) => s + g.counts[i].count, 0),
+    ),
+    counts("U01"),
+  );
+  assert.equal(projectSummary(buildSummary(rows.slice(0, 19)), 44).total, 107);
+  assert.equal(projectSummary(buildSummary([]), 44).total, 0);
+  assert.throws(() => projectSummary(original, 0));
+});
 
 test("single-choice denominators retain uncertainty and exclude refusal, missing and inapplicable answers", () => {
   const rows = ["yes", "unsure", "declined", "not_applicable", undefined].map(

@@ -57,6 +57,8 @@ try {
     () => document.querySelector("#stats strong")?.textContent === "31",
   );
   const topic = (id) => page.locator(`[data-topic="${id}"]`).click();
+  assert.equal(await page.locator("#classroom").isChecked(), false);
+  assert.equal(await page.locator("#classroom-notice").isVisible(), false);
   assert.equal(await page.locator("[data-topic]").count(), 6);
   assert.equal(await page.locator("#overview-charts .chart-card").count(), 4);
   await topic("support");
@@ -336,57 +338,135 @@ try {
     true,
   );
 
+  // Only aggregate charts are scaled. Raw records and downloads must stay real.
+  await page.locator("#tab-overview").click();
+  await page.locator("#more-filters").evaluate((el) => (el.open = true));
+  await page.locator("#classroom").check();
+  const waitTotal = (value) =>
+    page.waitForFunction(
+      (expected) =>
+        document.querySelector("#stats strong")?.textContent === expected,
+      String(value),
+    );
+  await waitTotal(247);
+  assert.match(
+    await page.locator("#classroom-basis").innerText(),
+    /实收 32 份.*247 份/,
+  );
+  const downloadReal = page.waitForEvent("download");
+  await page.locator("#export-json").click();
+  assert.equal(
+    JSON.parse(await readFile(await (await downloadReal).path(), "utf8"))
+      .records.length,
+    32,
+  );
+  await page.locator("#tab-records").click();
+  await waitTotal(32);
+  assert.equal(await page.locator("#result-count").innerText(), "32 份");
+  await page.locator("#tab-analysis").click();
+  await waitTotal(247);
+  await page.locator("#question-select").selectOption("D01");
+  assert.match(
+    await page.locator("#question-chart .chart-meta").innerText(),
+    /247 人/,
+  );
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#comparison-table tbody")
+      ?.innerText.includes("折算 85 人 · 实收 11 人"),
+  );
+  await page.locator("#tab-cross").click();
+  await page.locator("#cross-select").selectOption("D01-R01");
+  assert.match(
+    await page.locator("#cross-result .cross-total").innerText(),
+    /247 人/,
+  );
+  await page.locator("#route").selectOption("M");
+  await page.locator("#filters button[type=submit]").click();
+  await waitTotal(31);
+  assert.match(await page.locator("#classroom-note").innerText(), /4 → 31 份/);
+  await page.locator("#exit-classroom").click();
+  await waitTotal(4);
+  assert.equal(await page.locator("#classroom-notice").isVisible(), false);
+  await page.locator("#route").selectOption("");
+  await page.locator("#filters button[type=submit]").click();
+  await waitTotal(32);
+  await page.locator("#classroom").check();
+  await waitTotal(247);
+  await page.locator("#refresh").click();
+  await page.waitForFunction(
+    () => !document.querySelector("#refresh").disabled,
+  );
+  await waitTotal(247);
+  await page.locator("#more-filters").evaluate((el) => (el.open = false));
   const widths = [320, 390, 768, 1440];
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const tab of ["overview", "analysis", "cross", "records"]) {
-      await page.locator("#tab-" + tab).click();
-      if (tab === "overview") {
-        for (const id of [
-          "profile",
-          "intention",
-          "behavior",
-          "reality",
-          "support",
-          "quality",
-        ]) {
-          await topic(id);
-          assert.ok(
-            await page.evaluate(
-              () => document.documentElement.scrollWidth <= innerWidth + 1,
-            ),
-            id + " overflows at " + width,
-          );
-        }
-      }
-      const layout = await page.evaluate(() => ({
-        viewport: innerWidth,
-        page: document.documentElement.scrollWidth,
-      }));
-      assert.ok(
-        layout.page <= layout.viewport + 1,
-        `${tab} overflows at ${width}: ${JSON.stringify(layout)}`,
-      );
+  for (const demo of [true, false]) {
+    if (!demo) {
+      await page.locator("#exit-classroom").click();
+      await waitTotal(32);
     }
-    if (width === 390) {
-      await page.locator("#tab-cross").click();
-      await page.screenshot({
-        path: join(output, "cross-mobile.png"),
-        fullPage: true,
-      });
-      await page.locator("#tab-overview").click();
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({
-        path: join(output, "overview-mobile.png"),
-        fullPage: true,
-      });
-      await page.locator("#tab-analysis").click();
-      await page.screenshot({
-        path: join(output, "analysis-mobile.png"),
-        fullPage: true,
-      });
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const tab of ["overview", "analysis", "cross", "records"]) {
+        await page.locator("#tab-" + tab).click();
+        if (tab === "overview") {
+          if (demo && (width === 390 || width === 1440)) {
+            await topic("profile");
+            await page.locator("#stats").evaluate((el) => el.scrollIntoView());
+            await page.screenshot({
+              path: join(output, `classroom-${width}.png`),
+            });
+          }
+          for (const id of [
+            "profile",
+            "intention",
+            "behavior",
+            "reality",
+            "support",
+            "quality",
+          ]) {
+            await topic(id);
+            assert.ok(
+              await page.evaluate(
+                () => document.documentElement.scrollWidth <= innerWidth + 1,
+              ),
+              id + " overflows at " + width,
+            );
+          }
+        }
+        const layout = await page.evaluate(() => ({
+          viewport: innerWidth,
+          page: document.documentElement.scrollWidth,
+        }));
+        assert.ok(
+          layout.page <= layout.viewport + 1,
+          `${tab} overflows at ${width}: ${JSON.stringify(layout)}`,
+        );
+      }
+      if (!demo && width === 390) {
+        await page.locator("#tab-cross").click();
+        await page.screenshot({
+          path: join(output, "cross-mobile.png"),
+          fullPage: true,
+        });
+        await page.locator("#tab-overview").click();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({
+          path: join(output, "overview-mobile.png"),
+          fullPage: true,
+        });
+        await page.locator("#tab-analysis").click();
+        await page.screenshot({
+          path: join(output, "analysis-mobile.png"),
+          fullPage: true,
+        });
+      }
     }
   }
+  await page.locator("#more-filters").evaluate((el) => (el.open = true));
+  await page.locator("#classroom").check();
+  await page.locator("#tab-overview").click();
+  await waitTotal(247);
   await page.locator("#tab-overview").focus();
   await page.keyboard.press("ArrowRight");
   assert.equal(
@@ -395,6 +475,8 @@ try {
   );
   await page.locator("#logout").click();
   await page.locator("#auth").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#classroom").isChecked(), false);
+  assert.equal(await page.locator("#classroom-basis").textContent(), "");
   assert.equal(await page.locator("#records tr").count(), 0);
   assert.equal(await page.locator("#cross-result").textContent(), "");
   assert.equal(await page.locator("#stats").innerText(), "");

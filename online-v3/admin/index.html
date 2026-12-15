@@ -9,8 +9,8 @@
     <meta name="robots" content="noindex,nofollow" />
     <meta name="theme-color" content="#faf4e8" />
     <title>心动之间 · 问卷统计</title>
-    <link rel="stylesheet" href="/styles.css?v=survey-modules-1" />
-    <script type="module" src="/app.js?v=survey-modules-1"></script>
+    <link rel="stylesheet" href="/styles.css?v=classroom-1" />
+    <script type="module" src="/app.js?v=classroom-1"></script>
   </head>
   <body>
     <a class="skip-link" href="#content">跳到主要内容</a>
@@ -128,6 +128,16 @@
                 </select></label
               >
             </div>
+            <label class="classroom-option">
+              <input
+                type="checkbox"
+                id="classroom"
+                autocomplete="off"
+                disabled
+              />
+              课堂演示
+              <span>按 247 份折算统计人数，记录与导出保留实收数据</span>
+            </label>
           </details>
           <div class="filter-bottom">
             <p id="filter-caption" role="status">正在读取数据…</p>
@@ -141,6 +151,11 @@
           </div>
         </form>
         <p id="dashboard-error" class="error" role="alert"></p>
+        <aside id="classroom-notice" role="status" hidden>
+          <strong id="classroom-basis"></strong>
+          <span id="classroom-note"></span>
+          <button type="button" id="exit-classroom">退出演示</button>
+        </aside>
         <div id="stats" class="stats" aria-label="提交概况"></div>
         <div class="desk-tabs" role="tablist" aria-label="管理视图">
           <button
