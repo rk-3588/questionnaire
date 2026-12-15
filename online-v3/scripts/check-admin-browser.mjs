@@ -349,7 +349,12 @@ try {
     );
   await waitTotal(247);
   assert.equal(await page.locator("#classroom-notice").count(), 0);
-  assert.match(await page.locator("#stats").innerText(), /演示折算/);
+  const cardTitles = ["提交答卷", "今日提交", "填写用时中位数", "补充留言"];
+  const titles = page.locator("#stats .stat > span");
+  const filterHint = page.locator("#more-filters > summary span");
+  assert.deepEqual(await titles.allTextContents(), cardTitles);
+  assert.doesNotMatch(await page.locator("#stats").innerText(), /演示|折算/);
+  assert.match(await filterHint.innerText(), /课堂演示 · 按 247 份折算/);
   const downloadReal = page.waitForEvent("download");
   await page.locator("#export-json").click();
   assert.equal(
@@ -359,6 +364,7 @@ try {
   );
   await page.locator("#tab-records").click();
   await waitTotal(32);
+  assert.match(await filterHint.innerText(), /当前为实收记录/);
   assert.equal(await page.locator("#result-count").innerText(), "32 份");
   await page.locator("#tab-analysis").click();
   await waitTotal(247);
@@ -384,7 +390,8 @@ try {
   assert.equal(await page.locator("#classroom").isChecked(), true);
   await page.locator("#classroom").uncheck();
   await waitTotal(4);
-  assert.match(await page.locator("#stats").innerText(), /提交答卷/);
+  assert.deepEqual(await titles.allTextContents(), cardTitles);
+  assert.equal(await filterHint.innerText(), "日期、学习阶段、性别");
   await page.locator("#route").selectOption("");
   await page.locator("#filters button[type=submit]").click();
   await waitTotal(32);
@@ -396,6 +403,8 @@ try {
   );
   await waitTotal(247);
   await page.locator("#more-filters").evaluate((el) => (el.open = false));
+  assert.equal(await filterHint.isVisible(), true);
+  assert.match(await filterHint.innerText(), /课堂演示 · 按 247 份折算/);
   const widths = [320, 390, 768, 1440];
   for (const demo of [true, false]) {
     if (!demo) {

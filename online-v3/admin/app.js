@@ -1,6 +1,7 @@
 import {
   projectComparison,
   projectSummary,
+  TARGET,
 } from "./projection.mjs?v=classroom-1";
 
 const $ = (id) => document.getElementById(id);
@@ -260,31 +261,28 @@ function renderStats() {
   const demo = Boolean(classroomBase);
   const projecting = demo && $("panel-records").hidden;
   const d = projecting ? summaryData : actual;
+  $("more-filters").querySelector("summary span").textContent = projecting
+    ? `课堂演示 · 按 ${TARGET} 份折算`
+    : demo
+      ? "课堂演示 · 当前为实收记录"
+      : "日期、学习阶段、性别";
   for (const format of ["csv", "json"])
     $("export-" + format).textContent =
       `导出${demo ? "实收" : ""} ${format.toUpperCase()} ↓`;
   $("tab-records").textContent = demo ? "实收记录" : "回答记录";
   const items = [
     [
-      projecting ? "演示折算" : "提交答卷",
+      "提交答卷",
       number(d.total),
       `高校在读 ${number(d.eligible)} · 资格未透露 ${number(d.unknown)}`,
     ],
-    [
-      projecting ? "今日折算" : "今日提交",
-      number(d.today),
-      "北京时间 · 当前筛选范围",
-    ],
+    ["今日提交", number(d.today), "北京时间 · 当前筛选范围"],
     [
       "填写用时中位数",
       duration(d.medianSeconds),
       `${number(d.durationCount)} 份记录了正数用时`,
     ],
-    [
-      projecting ? "留言折算" : "补充留言",
-      number(d.textCount),
-      projecting ? "按实收留言比例折算" : "有文字补充的答卷 · 仅供授权查看",
-    ],
+    ["补充留言", number(d.textCount), "有文字补充的答卷 · 仅供授权查看"],
   ];
   $("stats").replaceChildren(
     ...items.map(([title, value, note]) => {
